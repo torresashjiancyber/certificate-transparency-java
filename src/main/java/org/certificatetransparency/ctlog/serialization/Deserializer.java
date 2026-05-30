@@ -15,7 +15,8 @@ import org.certificatetransparency.ctlog.SignedEntry;
 import org.certificatetransparency.ctlog.TimestampedEntry;
 import org.certificatetransparency.ctlog.X509ChainEntry;
 import org.certificatetransparency.ctlog.proto.Ct;
-import org.json.simple.JSONArray;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -97,12 +98,12 @@ public class Deserializer {
    * @return {@link ParsedLogEntryWithProof}
    */
   public static ParsedLogEntryWithProof parseLogEntryWithProof(
-      ParsedLogEntry entry, JSONArray proof, long leafIndex, long treeSize) {
+      ParsedLogEntry entry, JsonArray proof, long leafIndex, long treeSize) {
 
     MerkleAuditProof audit_proof = new MerkleAuditProof(Ct.Version.V1, treeSize, leafIndex);
 
-    for (Object node : proof) {
-      audit_proof.pathNode.add(Base64.decodeBase64((String) node));
+    for (JsonElement node : proof) {
+      audit_proof.pathNode.add(Base64.decodeBase64(node.getAsString()));
     }
     return ParsedLogEntryWithProof.newInstance(entry, audit_proof);
   }

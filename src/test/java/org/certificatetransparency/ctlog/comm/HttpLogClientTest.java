@@ -5,7 +5,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.mockito.Matchers.eq;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -20,14 +21,13 @@ import org.certificatetransparency.ctlog.SignedTreeHead;
 import org.certificatetransparency.ctlog.TestData;
 import org.certificatetransparency.ctlog.proto.Ct;
 import org.certificatetransparency.ctlog.serialization.CryptoDataLoader;
-import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
-import org.mockito.Matchers;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -174,13 +174,14 @@ public class HttpLogClientTest {
         CryptoDataLoader.certificatesFromFile(TestData.file(TEST_DATA_PATH));
     HttpLogClient client = new HttpLogClient("");
 
-    JSONObject encoded = client.encodeCertificates(inputCerts);
-    assertTrue(encoded.containsKey("chain"));
-    JSONArray chain = (JSONArray) encoded.get("chain");
+    JsonObject encoded = client.encodeCertificates(inputCerts);
+    assertTrue(encoded.has("chain"));
+    JsonArray chain = encoded.getAsJsonArray("chain");
     assertEquals("Expected to have two certificates in the chain", 2, chain.size());
     // Make sure the order is reversed.
     for (int i = 0; i < inputCerts.size(); i++) {
-      assertEquals(Base64.encodeBase64String(inputCerts.get(i).getEncoded()), chain.get(i));
+      assertEquals(
+          Base64.encodeBase64String(inputCerts.get(i).getEncoded()), chain.get(i).getAsString());
     }
   }
 
@@ -201,7 +202,7 @@ public class HttpLogClientTest {
   @Test
   public void certificateSentToServer() throws IOException, CertificateException {
     HttpInvoker mockInvoker = mock(HttpInvoker.class);
-    when(mockInvoker.makePostRequest(eq("http://ctlog/add-chain"), Matchers.anyString()))
+    when(mockInvoker.makePostRequest(eq("http://ctlog/add-chain"), anyString()))
         .thenReturn(JSON_RESPONSE);
 
     HttpLogClient client = new HttpLogClient("http://ctlog/", mockInvoker);
@@ -258,14 +259,14 @@ public class HttpLogClientTest {
   }
 
   @Test
-  public void getRootCerts() throws IOException, ParseException {
-    JSONParser parser = new JSONParser();
-    Object obj = parser.parse(TestData.fileReader(TestData.TEST_ROOT_CERTS));
-    JSONObject response = (JSONObject) obj;
+  public void getRootCerts() throws IOException {
+    Gson gson = new Gson();
+    JsonObject response =
+        JsonParser.parseReader(TestData.fileReader(TestData.TEST_ROOT_CERTS)).getAsJsonObject();
 
     HttpInvoker mockInvoker = mock(HttpInvoker.class);
     when(mockInvoker.makeGetRequest(eq("http://ctlog/get-roots")))
-        .thenReturn(response.toJSONString());
+        .thenReturn(gson.toJson(response));
 
     HttpLogClient client = new HttpLogClient("http://ctlog/", mockInvoker);
     List<Certificate> rootCerts = client.getLogRoots();

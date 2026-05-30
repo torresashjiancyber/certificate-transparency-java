@@ -18,9 +18,11 @@ import org.certificatetransparency.ctlog.ParsedLogEntryWithProof;
 import org.certificatetransparency.ctlog.SignedTreeHead;
 import org.certificatetransparency.ctlog.proto.Ct;
 import org.certificatetransparency.ctlog.serialization.Deserializer;
-import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
-import org.json.simple.JSONValue;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import com.google.common.base.Function;
 import com.google.common.base.Preconditions;
@@ -66,9 +68,8 @@ public class HttpLogClient {
    * @param certs Certificates to encode.
    * @return A JSON object with one field, "chain", holding a JSON array of base64-encoded certs.
    */
-  @SuppressWarnings("unchecked") // Because JSONObject, JSONArray extend raw types.
-  JSONObject encodeCertificates(List<Certificate> certs) {
-    JSONArray retObject = new JSONArray();
+  JsonObject encodeCertificates(List<Certificate> certs) {
+    JsonArray retObject = new JsonArray();
 
     try {
       for (Certificate cert : certs) {
@@ -78,8 +79,8 @@ public class HttpLogClient {
       throw new CertificateTransparencyException("Error encoding certificate", e);
     }
 
-    JSONObject jsonObject = new JSONObject();
-    jsonObject.put("chain", retObject);
+    JsonObject jsonObject = new JsonObject();
+    jsonObject.add("chain", retObject);
     return jsonObject;
   }
 
@@ -94,10 +95,10 @@ public class HttpLogClient {
       return null;
     }
 
-    JSONObject parsedResponse = (JSONObject) JSONValue.parse(responseBody);
+    JsonObject parsedResponse = JsonParser.parseString(responseBody).getAsJsonObject();
     Ct.SignedCertificateTimestamp.Builder builder = Ct.SignedCertificateTimestamp.newBuilder();
 
-    int numericVersion = ((Number) parsedResponse.get("sct_version")).intValue();
+    int numericVersion = parsedResponse.get("sct_version").getAsInt();
     Ct.Version version = Ct.Version.valueOf(numericVersion);
     if (version == null) {
       throw new IllegalArgumentException(
@@ -106,15 +107,15 @@ public class HttpLogClient {
     builder.setVersion(version);
     Ct.LogID.Builder logIdBuilder = Ct.LogID.newBuilder();
     logIdBuilder.setKeyId(
-        ByteString.copyFrom(Base64.decodeBase64((String) parsedResponse.get("id"))));
+        ByteString.copyFrom(Base64.decodeBase64(parsedResponse.get("id").getAsString())));
     builder.setId(logIdBuilder.build());
-    builder.setTimestamp(((Number) parsedResponse.get("timestamp")).longValue());
-    String extensions = (String) parsedResponse.get("extensions");
+    builder.setTimestamp(parsedResponse.get("timestamp").getAsLong());
+    String extensions = parsedResponse.get("extensions").getAsString();
     if (!extensions.isEmpty()) {
       builder.setExtensions(ByteString.copyFrom(Base64.decodeBase64(extensions)));
     }
 
-    String base64Signature = (String) parsedResponse.get("signature");
+    String base64Signature = parsedResponse.get("signature").getAsString();
     builder.setSignature(
         Deserializer.parseDigitallySignedFromBinary(
             new ByteArrayInputStream(Base64.decodeBase64(base64Signature))));
@@ -144,7 +145,8 @@ public class HttpLogClient {
 
   private Ct.SignedCertificateTimestamp addCertificate(
       List<Certificate> certificatesChain, boolean isPreCertificate) {
-    String jsonPayload = encodeCertificates(certificatesChain).toJSONString();
+    Gson gson = new Gson();
+    String jsonPayload = gson.toJson(encodeCertificates(certificatesChain));
     String methodPath;
     if (isPreCertificate) {
       methodPath = ADD_PRE_CHAIN_PATH;
@@ -227,8 +229,8 @@ public class HttpLogClient {
             "leaf_index", "tree_size", Long.toString(leafindex), Long.toString(treeSize));
 
     String response = postInvoker.makeGetRequest(logUrl + GET_ENTRY_AND_PROOF, params);
-    JSONObject entry = (JSONObject) JSONValue.parse(response);
-    JSONArray auditPath = (JSONArray) entry.get("audit_path");
+    JsonObject entry = JsonParser.parseString(response).getAsJsonObject();
+    JsonArray auditPath = entry.getAsJsonArray("audit_path");
 
     return Deserializer.parseLogEntryWithProof(
         jsonToLogEntry.apply(entry), auditPath, leafindex, treeSize);
@@ -260,21 +262,23 @@ public class HttpLogClient {
    * @param response Log response to pars.
    * @return list of Log's entries.
    */
-  @SuppressWarnings("unchecked")
   private List<ParsedLogEntry> parseLogEntries(String response) {
     Preconditions.checkNotNull(response, "Log entries response from Log should not be null.");
 
-    JSONObject responseJson = (JSONObject) JSONValue.parse(response);
-    JSONArray arr = (JSONArray) responseJson.get("entries");
-    return Lists.transform(arr, jsonToLogEntry);
+    JsonObject responseJson = JsonParser.parseString(response).getAsJsonObject();
+    JsonArray arr = responseJson.getAsJsonArray("entries");
+    List<JsonElement> list = new ArrayList<>();
+    arr.forEach(list::add);
+    return Lists.transform(list, jsonToLogEntry);
   }
 
-  private Function<JSONObject, ParsedLogEntry> jsonToLogEntry =
-      new Function<JSONObject, ParsedLogEntry>() {
+  private Function<JsonElement, ParsedLogEntry> jsonToLogEntry =
+      new Function<JsonElement, ParsedLogEntry>() {
         @Override
-        public ParsedLogEntry apply(JSONObject entry) {
-          String leaf = (String) entry.get("leaf_input");
-          String extra = (String) entry.get("extra_data");
+        public ParsedLogEntry apply(JsonElement entry) {
+          JsonObject entryObj = entry.getAsJsonObject();
+          String leaf = entryObj.get("leaf_input").getAsString();
+          String extra = entryObj.get("extra_data").getAsString();
 
           return Deserializer.parseLogEntry(
               new ByteArrayInputStream(Base64.decodeBase64(leaf)),
@@ -291,12 +295,12 @@ public class HttpLogClient {
   private List<ByteString> parseConsistencyProof(String response) {
     Preconditions.checkNotNull(response, "Merkle Consistency response should not be null.");
 
-    JSONObject responseJson = (JSONObject) JSONValue.parse(response);
-    JSONArray arr = (JSONArray) responseJson.get("consistency");
+    JsonObject responseJson = JsonParser.parseString(response).getAsJsonObject();
+    JsonArray arr = responseJson.getAsJsonArray("consistency");
 
     List<ByteString> proof = new ArrayList<ByteString>();
-    for (Object node : arr) {
-      proof.add(ByteString.copyFrom(Base64.decodeBase64((String) node)));
+    for (JsonElement node : arr) {
+      proof.add(ByteString.copyFrom(Base64.decodeBase64(node.getAsString())));
     }
     return proof;
   }
@@ -311,9 +315,9 @@ public class HttpLogClient {
     Preconditions.checkNotNull(
         sthResponse, "Sign Tree Head response from a CT log should not be null");
 
-    JSONObject response = (JSONObject) JSONValue.parse(sthResponse);
-    long treeSize = (Long) response.get("tree_size");
-    long timestamp = (Long) response.get("timestamp");
+    JsonObject response = JsonParser.parseString(sthResponse).getAsJsonObject();
+    long treeSize = response.get("tree_size").getAsLong();
+    long timestamp = response.get("timestamp").getAsLong();
     if (treeSize < 0 || timestamp < 0) {
       throw new CertificateTransparencyException(
           String.format(
@@ -321,8 +325,8 @@ public class HttpLogClient {
                   + "Log Tree size: %d Timestamp: %d",
               treeSize, timestamp));
     }
-    String base64Signature = (String) response.get("tree_head_signature");
-    String sha256RootHash = (String) response.get("sha256_root_hash");
+    String base64Signature = response.get("tree_head_signature").getAsString();
+    String sha256RootHash = response.get("sha256_root_hash").getAsString();
 
     SignedTreeHead sth = new SignedTreeHead(Ct.Version.V1);
     sth.treeSize = treeSize;
@@ -351,12 +355,11 @@ public class HttpLogClient {
   List<Certificate> parseRootCertsResponse(String response) {
     List<Certificate> certs = new ArrayList<>();
 
-    JSONObject entries = (JSONObject) JSONValue.parse(response);
-    JSONArray entriesArray = (JSONArray) entries.get("certificates");
+    JsonObject entries = JsonParser.parseString(response).getAsJsonObject();
+    JsonArray entriesArray = entries.getAsJsonArray("certificates");
 
-    for (Object i : entriesArray) {
-      // We happen to know that JSONArray contains strings.
-      byte[] in = Base64.decodeBase64((String) i);
+    for (JsonElement i : entriesArray) {
+      byte[] in = Base64.decodeBase64(i.getAsString());
       try {
         certs.add(
             CertificateFactory.getInstance("X509")

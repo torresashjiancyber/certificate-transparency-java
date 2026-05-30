@@ -251,8 +251,17 @@ public class LogSignatureVerifier {
       tbsCertificateGenerator.setEndDate(tbsPart.getEndDate());
       tbsCertificateGenerator.setSubject(tbsPart.getSubject());
       tbsCertificateGenerator.setSubjectPublicKeyInfo(tbsPart.getSubjectPublicKeyInfo());
-      tbsCertificateGenerator.setIssuerUniqueID(tbsPart.getIssuerUniqueId());
-      tbsCertificateGenerator.setSubjectUniqueID(tbsPart.getSubjectUniqueId());
+      if (tbsPart.getIssuerUniqueId() != null) {
+        tbsCertificateGenerator.setIssuerUniqueID(
+            new org.bouncycastle.asn1.DERBitString(
+                tbsPart.getIssuerUniqueId().getBytes(), tbsPart.getIssuerUniqueId().getPadBits()));
+      }
+      if (tbsPart.getSubjectUniqueId() != null) {
+        tbsCertificateGenerator.setSubjectUniqueID(
+            new org.bouncycastle.asn1.DERBitString(
+                tbsPart.getSubjectUniqueId().getBytes(),
+                tbsPart.getSubjectUniqueId().getPadBits()));
+      }
       tbsCertificateGenerator.setExtensions(
           new Extensions(orderedExtensions.toArray(new Extension[] {})));
       return tbsCertificateGenerator.generateTBSCertificate();
