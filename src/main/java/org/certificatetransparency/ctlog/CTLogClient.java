@@ -79,6 +79,6 @@ public class CTLogClient {
   }
 
   private static String getBaseUrl(String url) {
-    return String.format("http://%s/ct/v1/", url);
+    return String.format("https://%s/ct/v1/", url);
   }
 }
