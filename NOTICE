@@ -1,0 +1,18 @@
+Certificate Transparency Java Client
+Copyright 2017 Certificate Transparency Authors
+
+This product includes software developed at:
+- The Certificate Transparency Project (https://certificate-transparency.org/)
+
+================================================================================
+
+This product includes the following third-party dependencies:
+
+JUnit
+  License: Eclipse Public License 1.0 (EPL-1.0)
+  Copyright: Copyright (c) 2000-2020 the original author or authors
+  Used for: Testing (test scope only)
+  Homepage: https://junit.org/junit4/
+
+  The Eclipse Public License 1.0 is a weak-copyleft license. JUnit is used
+  only in test scope and does not affect the licensing of the main project code.
